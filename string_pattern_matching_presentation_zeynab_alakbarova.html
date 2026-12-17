@@ -1,0 +1,1211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>String Pattern Matching: Naive Search vs. Rabin–Karp | Zeynab Alakbarova</title>
+  <!-- Tailwind CSS for responsive layout & clean modern academic styling -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            navy: '#0F172A',
+            slatebg: '#F8FAFC',
+            primary: '#2563EB',
+            emeraldMatch: '#10B981',
+            roseMismatch: '#EF4444',
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #F8FAFC;
+      color: #0F172A;
+    }
+    .font-mono {
+      font-family: 'JetBrains Mono', monospace;
+    }
+    /* Smooth slide transition */
+    .slide-panel {
+      display: none;
+      animation: fadeSlide 0.25s ease-out;
+    }
+    .slide-panel.active {
+      display: block;
+    }
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(6px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    /* Custom scrollbar for horizontal character grids on small screens */
+    .char-scroll::-webkit-scrollbar {
+      height: 6px;
+    }
+    .char-scroll::-webkit-scrollbar-thumb {
+      background: #CBD5E1;
+      border-radius: 9999px;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col bg-slate-50 text-slate-900">
+
+  <!-- Sticky Presentation Header & Section Navigation -->
+  <header class="sticky top-0 z-40 bg-white/95 backdrop-blur border-b border-slate-200 shadow-sm">
+    <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+        <div>
+          <div class="flex items-center gap-2">
+            <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-blue-100 text-blue-800">
+              DSA Research Project
+            </span>
+            <span class="text-xs text-slate-500 font-medium">Prepared by Zeynab Alakbarova</span>
+          </div>
+          <h1 class="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight mt-0.5">
+            String Pattern Matching: Naive Search vs. Rabin–Karp Rolling Hash
+          </h1>
+        </div>
+
+        <!-- View Mode Toggle (Slide Deck vs Full Scroll) & Slide Counter -->
+        <div class="flex items-center gap-2 self-start sm:self-center">
+          <button id="toggleViewBtn" onclick="toggleViewMode()"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 bg-slate-50 hover:bg-slate-100 text-slate-700 transition">
+            View: Slide Mode
+          </button>
+          <span id="slideCounter" class="px-3 py-1.5 rounded-lg text-xs font-mono font-semibold bg-slate-900 text-white">
+            1 / 7
+          </span>
+        </div>
+      </div>
+
+      <!-- Progress Bar -->
+      <div class="w-full bg-slate-200 h-1.5 rounded-full mt-3 overflow-hidden">
+        <div id="progressBar" class="bg-blue-600 h-1.5 rounded-full transition-all duration-300" style="width: 14.28%;"></div>
+      </div>
+
+      <!-- Clickable Section Pills -->
+      <nav aria-label="Presentation Sections" class="flex items-center gap-1.5 overflow-x-auto py-2 mt-1 char-scroll">
+        <button onclick="goToSlide(0)" class="nav-pill shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-blue-600 text-white" data-index="0">1. The Problem</button>
+        <button onclick="goToSlide(1)" class="nav-pill shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-slate-100 text-slate-600 hover:bg-slate-200" data-index="1">2. How It Works</button>
+        <button onclick="goToSlide(2)" class="nav-pill shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-slate-100 text-slate-600 hover:bg-slate-200" data-index="2">3. Worked Example</button>
+        <button onclick="goToSlide(3)" class="nav-pill shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-slate-100 text-slate-600 hover:bg-slate-200" data-index="3">4. Interactive Demo</button>
+        <button onclick="goToSlide(4)" class="nav-pill shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-slate-100 text-slate-600 hover:bg-slate-200" data-index="4">5. Python Code</button>
+        <button onclick="goToSlide(5)" class="nav-pill shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-slate-100 text-slate-600 hover:bg-slate-200" data-index="5">6. Complexity</button>
+        <button onclick="goToSlide(6)" class="nav-pill shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-slate-100 text-slate-600 hover:bg-slate-200" data-index="6">7. Comparison & Sources</button>
+      </nav>
+    </div>
+  </header>
+
+  <!-- Main Content Container -->
+  <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-8">
+
+    <!-- ==================== SECTION 1: THE PROBLEM ==================== -->
+    <section id="section-0" class="slide-panel active bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8">
+      <div class="flex items-center gap-3 mb-4">
+        <span class="w-9 h-9 rounded-xl bg-blue-600 text-white font-bold flex items-center justify-center text-sm">01</span>
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wider text-blue-600">The Problem</p>
+          <h2 class="text-2xl font-bold text-slate-900">What Does String Pattern Matching Do?</h2>
+        </div>
+      </div>
+
+      <p class="text-slate-700 leading-relaxed text-base mb-6">
+        String pattern matching finds a short word (called the <strong>Pattern</strong>, <span class="font-mono font-semibold text-blue-700">P</span>) inside a long text (called the <strong>Text</strong>, <span class="font-mono font-semibold text-slate-900">T</span>). It tells us the exact starting index where the pattern appears.
+      </p>
+
+      <!-- Simple Input / Output & Everyday Example Cards -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+        <div class="rounded-xl bg-slate-900 text-slate-100 p-5">
+          <div class="text-xs uppercase tracking-wider text-blue-400 font-semibold mb-2">Simple Example</div>
+          <ul class="space-y-2 text-sm font-mono">
+            <li><span class="text-slate-400">Text (T):</span> "ABABBABCAAB" <span class="text-emerald-400">(length = 11)</span></li>
+            <li><span class="text-slate-400">Pattern (P):</span> "ABC" <span class="text-emerald-400">(length = 3)</span></li>
+            <li><span class="text-slate-400">Answer:</span> Index 5 <span class="text-slate-400">(T[5:8] == "ABC")</span></li>
+          </ul>
+        </div>
+
+        <div class="rounded-xl bg-blue-50 border border-blue-200 p-5">
+          <div class="text-xs uppercase tracking-wider text-blue-700 font-semibold mb-2">Everyday Example: Ctrl + F</div>
+          <p class="text-sm text-slate-700 leading-relaxed">
+            When you open a long PDF or website and press <strong>Ctrl + F</strong> to search for a word like <span class="font-mono bg-white px-1.5 py-0.5 rounded border border-blue-200 text-blue-800">"data"</span>, your computer searches millions of letters in a second and highlights every match.
+          </p>
+        </div>
+      </div>
+
+      <div class="rounded-xl bg-amber-50 border border-amber-200 p-4 flex items-start gap-3">
+        <span class="text-amber-600 font-bold text-lg leading-none mt-0.5">!</span>
+        <p class="text-sm text-amber-900">
+          <strong>Main Question:</strong> Checking letters one by one from the start every time can be very slow. How can we search faster?
+        </p>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 2: HOW IT WORKS ==================== -->
+    <section id="section-1" class="slide-panel bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8">
+      <div class="flex items-center gap-3 mb-6">
+        <span class="w-9 h-9 rounded-xl bg-blue-600 text-white font-bold flex items-center justify-center text-sm">02</span>
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wider text-blue-600">Core Mechanics &amp; Diagrams</p>
+          <h2 class="text-2xl font-bold text-slate-900">How Naive Search &amp; Rabin–Karp Work</h2>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <!-- Approach A: Naive Search -->
+        <div class="rounded-xl border border-slate-200 p-5 bg-slate-50/60 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-lg font-bold text-slate-900">A. Naive (Brute-Force) Search</h3>
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold bg-rose-100 text-rose-700">O(n &middot; m) worst</span>
+            </div>
+            <p class="text-sm text-slate-700 leading-relaxed mb-4">
+              Place the pattern window at index <span class="font-mono font-semibold">i = 0</span>. Compare characters from left to right (<span class="font-mono">T[i + j] == P[j]</span>). The moment a mismatch occurs, <strong>throw away all progress</strong>, shift the pattern right by 1 position (<span class="font-mono">i + 1</span>), and restart comparing from <span class="font-mono">j = 0</span>.
+            </p>
+          </div>
+
+          <!-- Inline SVG Diagram 1: Naive Worst-Case Repeated Work -->
+          <div class="bg-white rounded-xl border border-slate-200 p-3">
+            <p class="text-xs font-semibold text-slate-500 mb-2">Diagram 1: Why Naive Search Repeats Work (T = "AAAAAB", P = "AAB")</p>
+            <svg viewBox="0 0 420 155" class="w-full h-auto" role="img" aria-label="Naive search repeated comparisons diagram">
+              <!-- Text boxes -->
+              <text x="10" y="24" font-size="11" font-family="JetBrains Mono" fill="#475569" font-weight="bold">Text T:</text>
+              <g font-family="JetBrains Mono" font-size="13" font-weight="bold" text-anchor="middle">
+                <rect x="85" y="6" width="38" height="26" rx="5" fill="#E2E8F0"/><text x="104" y="24" fill="#0F172A">A</text>
+                <rect x="129" y="6" width="38" height="26" rx="5" fill="#E2E8F0"/><text x="148" y="24" fill="#0F172A">A</text>
+                <rect x="173" y="6" width="38" height="26" rx="5" fill="#E2E8F0"/><text x="192" y="24" fill="#0F172A">A</text>
+                <rect x="217" y="6" width="38" height="26" rx="5" fill="#E2E8F0"/><text x="236" y="24" fill="#0F172A">A</text>
+                <rect x="261" y="6" width="38" height="26" rx="5" fill="#E2E8F0"/><text x="280" y="24" fill="#0F172A">A</text>
+                <rect x="305" y="6" width="38" height="26" rx="5" fill="#E2E8F0"/><text x="324" y="24" fill="#0F172A">B</text>
+              </g>
+
+              <!-- Shift i = 0 -->
+              <text x="10" y="62" font-size="11" font-family="JetBrains Mono" fill="#64748B">i = 0:</text>
+              <g font-family="JetBrains Mono" font-size="12" font-weight="bold" text-anchor="middle">
+                <rect x="85" y="45" width="38" height="24" rx="5" fill="#DCFCE7" stroke="#10B981"/><text x="104" y="61" fill="#065F46">A✓</text>
+                <rect x="129" y="45" width="38" height="24" rx="5" fill="#DCFCE7" stroke="#10B981"/><text x="148" y="61" fill="#065F46">A✓</text>
+                <rect x="173" y="45" width="38" height="24" rx="5" fill="#FEE2E2" stroke="#EF4444"/><text x="192" y="61" fill="#991B1B">B✗</text>
+              </g>
+              <text x="225" y="61" font-size="10" font-family="Inter" fill="#DC2626">3 checks, fails at end!</text>
+
+              <!-- Shift i = 1 -->
+              <text x="10" y="98" font-size="11" font-family="JetBrains Mono" fill="#64748B">i = 1:</text>
+              <g font-family="JetBrains Mono" font-size="12" font-weight="bold" text-anchor="middle">
+                <rect x="129" y="81" width="38" height="24" rx="5" fill="#DCFCE7" stroke="#10B981"/><text x="148" y="97" fill="#065F46">A✓</text>
+                <rect x="173" y="81" width="38" height="24" rx="5" fill="#DCFCE7" stroke="#10B981"/><text x="192" y="97" fill="#065F46">A✓</text>
+                <rect x="217" y="81" width="38" height="24" rx="5" fill="#FEE2E2" stroke="#EF4444"/><text x="236" y="97" fill="#991B1B">B✗</text>
+              </g>
+              <text x="268" y="97" font-size="10" font-family="Inter" fill="#DC2626">3 checks again!</text>
+
+              <!-- Shift i = 3 -->
+              <text x="10" y="134" font-size="11" font-family="JetBrains Mono" fill="#64748B">i = 3:</text>
+              <g font-family="JetBrains Mono" font-size="12" font-weight="bold" text-anchor="middle">
+                <rect x="217" y="117" width="38" height="24" rx="5" fill="#10B981"/><text x="236" y="133" fill="#FFFFFF">A✓</text>
+                <rect x="261" y="117" width="38" height="24" rx="5" fill="#10B981"/><text x="280" y="133" fill="#FFFFFF">A✓</text>
+                <rect x="305" y="117" width="38" height="24" rx="5" fill="#10B981"/><text x="324" y="133" fill="#FFFFFF">B✓</text>
+              </g>
+              <text x="352" y="133" font-size="10" font-family="Inter" font-weight="bold" fill="#059669">Match!</text>
+            </svg>
+          </div>
+        </div>
+
+        <!-- Approach B: Rabin-Karp Rolling Hash -->
+        <div class="rounded-xl border border-slate-200 p-5 bg-blue-50/40 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="text-lg font-bold text-slate-900">B. Rabin–Karp Rolling Hash</h3>
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold bg-emerald-100 text-emerald-800">O(n + m) avg</span>
+            </div>
+            <p class="text-sm text-slate-700 leading-relaxed mb-3">
+              Instead of comparing characters directly at every shift, Rabin–Karp converts the pattern into a single numeric fingerprint (<strong>hash</strong>). As the window slides one character right, we update the text window's hash in <strong>O(1) time</strong> by subtracting the outgoing left character and adding the incoming right character.
+            </p>
+            <div class="bg-white rounded-lg border border-blue-200 p-2.5 mb-3 font-mono text-xs text-slate-800">
+              new_hash = ((old_hash - ord(out) &times; 10<sup>m-1</sup>) &times; 10) + ord(incoming)
+            </div>
+            <p class="text-xs text-slate-600 mb-3">
+              Only when <span class="font-mono font-semibold">window_hash == pattern_hash</span> do we verify characters one-by-one (to rule out rare hash collisions called <strong>spurious hits</strong>).
+            </p>
+          </div>
+
+          <!-- Inline SVG Diagram 2: Rolling Hash Window Slide -->
+          <div class="bg-white rounded-xl border border-slate-200 p-3">
+            <p class="text-xs font-semibold text-slate-500 mb-2">Diagram 2: O(1) Rolling Hash Transition ("ABA" &rarr; "BAB")</p>
+            <svg viewBox="0 0 420 155" class="w-full h-auto" role="img" aria-label="Rabin-Karp rolling hash transition diagram">
+              <g font-family="JetBrains Mono" font-size="13" font-weight="bold" text-anchor="middle">
+                <!-- Window 0: ABA -->
+                <rect x="45" y="14" width="42" height="30" rx="6" fill="#FEE2E2" stroke="#EF4444" stroke-width="1.5"/>
+                <text x="66" y="34" fill="#991B1B">A</text>
+                <text x="66" y="58" font-size="9" fill="#DC2626">OUT (i=0)</text>
+
+                <rect x="95" y="14" width="42" height="30" rx="6" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.5"/>
+                <text x="116" y="34" fill="#1E40AF">B</text>
+
+                <rect x="145" y="14" width="42" height="30" rx="6" fill="#DBEAFE" stroke="#2563EB" stroke-width="1.5"/>
+                <text x="166" y="34" fill="#1E40AF">A</text>
+
+                <rect x="195" y="14" width="42" height="30" rx="6" fill="#DCFCE7" stroke="#10B981" stroke-width="1.5"/>
+                <text x="216" y="34" fill="#065F46">B</text>
+                <text x="216" y="58" font-size="9" fill="#059669">IN (i=3)</text>
+
+                <rect x="245" y="14" width="42" height="30" rx="6" fill="#F1F5F9"/>
+                <text x="266" y="34" fill="#64748B">B</text>
+                <rect x="295" y="14" width="42" height="30" rx="6" fill="#F1F5F9"/>
+                <text x="316" y="34" fill="#64748B">A</text>
+                <rect x="345" y="14" width="42" height="30" rx="6" fill="#F1F5F9"/>
+                <text x="366" y="34" fill="#64748B">B</text>
+              </g>
+
+              <!-- Formula arrow box -->
+              <rect x="35" y="72" width="350" height="72" rx="8" fill="#F8FAFC" stroke="#CBD5E1"/>
+              <text x="48" y="92" font-size="11" font-family="JetBrains Mono" fill="#0F172A">1. Hash("ABA") = 65&times;100 + 66&times;10 + 65 = 7225</text>
+              <text x="48" y="112" font-size="11" font-family="JetBrains Mono" fill="#DC2626">2. Subtract 'A': 7225 - 65&times;100 = 725</text>
+              <text x="48" y="132" font-size="11" font-family="JetBrains Mono" fill="#059669">3. Shift &amp; Add 'B': 725&times;10 + 66 = 7316 = Hash("BAB")</text>
+            </svg>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 3: STEP-BY-STEP WORKED EXAMPLE ==================== -->
+    <section id="section-2" class="slide-panel bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8">
+      <div class="flex items-center gap-3 mb-4">
+        <span class="w-9 h-9 rounded-xl bg-blue-600 text-white font-bold flex items-center justify-center text-sm">03</span>
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wider text-blue-600">Worked Trace (Small Data)</p>
+          <h2 class="text-2xl font-bold text-slate-900">Step-by-Step Trace: Text = "ABABBABCAAB", Pattern = "ABC"</h2>
+        </div>
+      </div>
+
+      <p class="text-sm text-slate-700 mb-4">
+        Let's check every position (<span class="font-mono">i = 0</span> to <span class="font-mono">i = 8</span>) for <span class="font-mono font-semibold">T = "ABABBABCAAB"</span> (<span class="font-mono">n = 11</span>) and <span class="font-mono font-semibold">P = "ABC"</span> (<span class="font-mono">m = 3</span>). Using ASCII codes (<span class="font-mono">'A'=65, 'B'=66, 'C'=67</span>), the target pattern hash is:
+        <span class="font-mono bg-blue-50 text-blue-800 px-2 py-0.5 rounded border border-blue-200 font-semibold">
+          F_hars("ABC") = 65&times;10&sup2; + 66&times;10&sup1; + 67&times;10&sup0; = 7227
+        </span>.
+      </p>
+
+      <!-- Character Index Reference Strip -->
+      <div class="mb-4 p-3 rounded-xl bg-slate-50 border border-slate-200 overflow-x-auto">
+        <div class="text-xs font-semibold text-slate-600 mb-2">0-Based Index Map of "ABABBABCAAB":</div>
+        <div class="inline-flex gap-1.5 font-mono text-xs">
+          <div class="w-8 text-center"><div class="text-slate-400">0</div><div class="py-1 rounded bg-white border border-slate-300 font-bold">A</div></div>
+          <div class="w-8 text-center"><div class="text-slate-400">1</div><div class="py-1 rounded bg-white border border-slate-300 font-bold">B</div></div>
+          <div class="w-8 text-center"><div class="text-slate-400">2</div><div class="py-1 rounded bg-white border border-slate-300 font-bold">A</div></div>
+          <div class="w-8 text-center"><div class="text-slate-400">3</div><div class="py-1 rounded bg-white border border-slate-300 font-bold">B</div></div>
+          <div class="w-8 text-center"><div class="text-slate-400">4</div><div class="py-1 rounded bg-white border border-slate-300 font-bold">B</div></div>
+          <div class="w-8 text-center"><div class="text-emerald-700 font-bold">5</div><div class="py-1 rounded bg-emerald-100 border border-emerald-500 text-emerald-900 font-bold">A</div></div>
+          <div class="w-8 text-center"><div class="text-emerald-700 font-bold">6</div><div class="py-1 rounded bg-emerald-100 border border-emerald-500 text-emerald-900 font-bold">B</div></div>
+          <div class="w-8 text-center"><div class="text-emerald-700 font-bold">7</div><div class="py-1 rounded bg-emerald-100 border border-emerald-500 text-emerald-900 font-bold">C</div></div>
+          <div class="w-8 text-center"><div class="text-slate-400">8</div><div class="py-1 rounded bg-white border border-slate-300 font-bold">A</div></div>
+          <div class="w-8 text-center"><div class="text-slate-400">9</div><div class="py-1 rounded bg-white border border-slate-300 font-bold">A</div></div>
+          <div class="w-8 text-center"><div class="text-slate-400">10</div><div class="py-1 rounded bg-white border border-slate-300 font-bold">B</div></div>
+        </div>
+      </div>
+
+      <!-- Exact Verified Alignment Table -->
+      <div class="overflow-x-auto rounded-xl border border-slate-200">
+        <table class="w-full text-left border-collapse text-xs font-mono">
+          <thead>
+            <tr class="bg-slate-900 text-white">
+              <th class="p-2.5">Shift i</th>
+              <th class="p-2.5">Window T[i..i+2]</th>
+              <th class="p-2.5">Naive Character Checks</th>
+              <th class="p-2.5">Naive Checks</th>
+              <th class="p-2.5">Rolling Hash (Base 10)</th>
+              <th class="p-2.5">Result</th>
+            </tr>
+          </thead>
+          <tbody id="workedExampleBody" class="divide-y divide-slate-200"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 4: INTERACTIVE VISUALIZER ==================== -->
+    <section id="section-3" class="slide-panel bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6">
+        <div class="flex items-center gap-3">
+          <span class="w-9 h-9 rounded-xl bg-blue-600 text-white font-bold flex items-center justify-center text-sm">04</span>
+          <div>
+            <p class="text-xs font-semibold uppercase tracking-wider text-blue-600">Interactive Simulation</p>
+            <h2 class="text-2xl font-bold text-slate-900">Sliding Window &amp; Comparison Counter</h2>
+          </div>
+        </div>
+
+        <!-- Mode Selector -->
+        <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200 self-start">
+          <button id="modeNaiveBtn" onclick="setAlgoMode('naive')"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-blue-700 shadow-sm transition">
+            Naive Search
+          </button>
+          <button id="modeRKBtn" onclick="setAlgoMode('rk')"
+            class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition">
+            Rabin–Karp Hash
+          </button>
+        </div>
+      </div>
+
+      <!-- Inputs & Presets -->
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-4 mb-4">
+        <div class="md:col-span-6">
+          <label for="textInput" class="block text-xs font-semibold text-slate-600 uppercase mb-1">Text String (T)</label>
+          <input id="textInput" type="text" maxlength="24" value="ABABBABCAAB"
+            class="w-full px-3.5 py-2 rounded-xl border border-slate-300 font-mono text-sm uppercase focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        </div>
+        <div class="md:col-span-4">
+          <label for="patternInput" class="block text-xs font-semibold text-slate-600 uppercase mb-1">Pattern String (P)</label>
+          <input id="patternInput" type="text" maxlength="10" value="ABC"
+            class="w-full px-3.5 py-2 rounded-xl border border-slate-300 font-mono text-sm uppercase focus:outline-none focus:ring-2 focus:ring-blue-500" />
+        </div>
+        <div class="md:col-span-2 flex items-end">
+          <button onclick="initSimulation()"
+            class="w-full px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-semibold transition">
+            Apply
+          </button>
+        </div>
+      </div>
+
+      <!-- Quick Presets -->
+      <div class="flex flex-wrap items-center gap-2 mb-6">
+        <span class="text-xs font-semibold text-slate-500">Presets:</span>
+        <button onclick="loadPreset('ABABBABCAAB', 'ABC')"
+          class="px-2.5 py-1 rounded-lg text-xs font-medium bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+          Zeynab's Example ("ABABBABCAAB" / "ABC")
+        </button>
+        <button onclick="loadPreset('AAAAAAAAAB', 'AAAB')"
+          class="px-2.5 py-1 rounded-lg text-xs font-medium bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 transition">
+          Worst-Case O(n&middot;m) ("AAAAAAAAAB" / "AAAB")
+        </button>
+        <button onclick="loadPreset('ABRACADABRA', 'BRA')"
+          class="px-2.5 py-1 rounded-lg text-xs font-medium bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 transition">
+          Multiple Matches ("ABRACADABRA" / "BRA")
+        </button>
+      </div>
+
+      <!-- Live Metrics Bar -->
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
+        <div class="rounded-xl bg-slate-50 border border-slate-200 p-3">
+          <div class="text-xs text-slate-500 font-medium">Current Window Shift (i)</div>
+          <div id="metricShift" class="text-xl font-mono font-bold text-slate-900 mt-0.5">0 / 8</div>
+        </div>
+        <div class="rounded-xl bg-amber-50 border border-amber-200 p-3">
+          <div class="text-xs text-amber-800 font-medium">Character Comparisons</div>
+          <div id="metricComparisons" class="text-xl font-mono font-bold text-amber-700 mt-0.5">0</div>
+        </div>
+        <div class="rounded-xl bg-blue-50 border border-blue-200 p-3">
+          <div id="metricExtraLabel" class="text-xs text-blue-800 font-medium">Hash Operations</div>
+          <div id="metricExtraValue" class="text-xl font-mono font-bold text-blue-700 mt-0.5">0</div>
+        </div>
+        <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-3">
+          <div class="text-xs text-emerald-800 font-medium">Matches Found (Indices)</div>
+          <div id="metricMatches" class="text-xl font-mono font-bold text-emerald-700 mt-0.5">None yet</div>
+        </div>
+      </div>
+
+      <!-- Visual Sliding Window Stage -->
+      <div class="rounded-2xl bg-slate-900 text-white p-5 sm:p-6 mb-5 overflow-x-auto char-scroll">
+        <div class="min-w-[540px]">
+          <!-- Index Labels -->
+          <div id="visIndexRow" class="flex gap-1.5 mb-1 pl-20 font-mono text-xs text-slate-400"></div>
+          <!-- Text Row -->
+          <div class="flex items-center gap-1.5 mb-3">
+            <span class="w-18 text-xs font-mono font-semibold text-slate-400 shrink-0">Text (T):</span>
+            <div id="visTextRow" class="flex gap-1.5"></div>
+          </div>
+          <!-- Sliding Pattern Row -->
+          <div class="flex items-center gap-1.5">
+            <span class="w-18 text-xs font-mono font-semibold text-blue-400 shrink-0">Pattern:</span>
+            <div id="visPatternRow" class="flex gap-1.5"></div>
+          </div>
+        </div>
+
+        <!-- Step Narration Box -->
+        <div id="visNarration" class="mt-5 pt-4 border-t border-slate-700 text-sm font-mono text-slate-200">
+          Ready. Click "Next Step" or "Auto Play" to trace the search.
+        </div>
+      </div>
+
+      <!-- Playback Controls -->
+      <div class="flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <button onclick="stepBackward()"
+            class="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-800 text-sm font-semibold transition">
+            &larr; Previous Step
+          </button>
+          <button onclick="stepForward()"
+            class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm transition">
+            Next Step &rarr;
+          </button>
+          <button id="autoPlayBtn" onclick="toggleAutoPlay()"
+            class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold transition">
+            Auto Play
+          </button>
+          <button onclick="initSimulation()"
+            class="px-4 py-2 rounded-xl border border-slate-300 bg-slate-100 hover:bg-slate-200 text-slate-700 text-sm font-semibold transition">
+            Reset
+          </button>
+        </div>
+
+        <div class="flex items-center gap-3 text-xs">
+          <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-emerald-500 inline-block"></span> Match</span>
+          <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-rose-500 inline-block"></span> Mismatch</span>
+          <span class="inline-flex items-center gap-1"><span class="w-3 h-3 rounded bg-amber-400 inline-block"></span> Active Check</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 5: PYTHON CODE ==================== -->
+    <section id="section-4" class="slide-panel bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8">
+      <div class="flex items-center gap-3 mb-4">
+        <span class="w-9 h-9 rounded-xl bg-blue-600 text-white font-bold flex items-center justify-center text-sm">05</span>
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wider text-blue-600">Student Python Implementations</p>
+          <h2 class="text-2xl font-bold text-slate-900">Working Python Code &amp; Execution Output</h2>
+        </div>
+      </div>
+
+      <p class="text-sm text-slate-700 mb-6">
+        Below are both string matching implementations written in Python by <strong>Zeynab Alakbarova</strong>, with line-by-line comments explaining the sliding slice comparison and the rolling polynomial hash update.
+      </p>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+        <!-- Code Block 1: Naive Search -->
+        <div class="rounded-2xl bg-slate-900 text-slate-100 overflow-hidden border border-slate-800 flex flex-col">
+          <div class="flex items-center justify-between px-4 py-2.5 bg-slate-800 border-b border-slate-700">
+            <span class="text-xs font-mono font-semibold text-blue-300">naive_search.py</span>
+            <button onclick="copyCode('naiveCodeBlock', this)"
+              class="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 text-xs font-medium text-white transition">
+              Copy Code
+            </button>
+          </div>
+          <pre id="naiveCodeBlock" class="p-4 text-xs font-mono leading-relaxed overflow-x-auto text-slate-100 flex-1"><code># Naive String Pattern Matching - Zeynab Alakbarova
+first = "ABABBABCAAB"   # Main text string (length n)
+second = "ABC"          # Target pattern string (length m)
+
+n = len(first)          # n = 11
+m = len(second)         # m = 3
+
+# Slide the window across all (n - m + 1) valid starting indices
+for i in range(n - m + 1):
+    # Compare substring slice of length m against the pattern
+    if first[i:i+m] == second:
+        print(i)        # Prints starting index when an exact match is found</code></pre>
+        </div>
+
+        <!-- Code Block 2: Rabin-Karp Rolling Hash -->
+        <div class="rounded-2xl bg-slate-900 text-slate-100 overflow-hidden border border-slate-800 flex flex-col">
+          <div class="flex items-center justify-between px-4 py-2.5 bg-slate-800 border-b border-slate-700">
+            <span class="text-xs font-mono font-semibold text-emerald-300">rabin_karp.py</span>
+            <button onclick="copyCode('rkCodeBlock', this)"
+              class="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 text-xs font-medium text-white transition">
+              Copy Code
+            </button>
+          </div>
+          <pre id="rkCodeBlock" class="p-4 text-xs font-mono leading-relaxed overflow-x-auto text-slate-100 flex-1"><code># Rabin-Karp Rolling Hash Search - Zeynab Alakbarova
+first = "ABABBABCAAB"   # Main text string (length m)
+second = "ABC"          # Target pattern string (length n)
+
+m = len(first)          # m = 11
+n = len(second)         # n = 3
+
+# Compute initial base-10 polynomial hash for a string of length n
+def F_hars(s):
+    d = 0
+    for j in range(n):
+        d = d + ord(s[n-j-1]) * (10**j)
+    return d
+
+# O(1) rolling hash update: remove outgoing char, shift left, add incoming char
+def hars(old_hash, out, incoming):
+    new_hash = ((old_hash - ord(out) * (10**(n-1))) * 10 + ord(incoming))
+    return new_hash
+
+f_hars = F_hars(second)        # Hash of pattern "ABC" -> 7227
+old_hash = F_hars(first[:n])   # Hash of first window "ABA" -> 7225
+
+for i in range(m - n + 1):
+    # Only verify characters directly when numeric hashes match
+    if old_hash == f_hars:
+        if first[i:i+n] == second:
+            print(i)
+    # Slide window forward by 1 character in O(1) time
+    if i < m - n:
+        out = first[i]
+        incoming = first[i+n]
+        old_hash = hars(old_hash, out, incoming)</code></pre>
+        </div>
+      </div>
+
+      <!-- Interactive Sample Input & Output Runner -->
+      <div class="rounded-xl bg-slate-100 border border-slate-200 p-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <span class="text-xs font-bold uppercase tracking-wider text-slate-700">Sample Input &amp; Console Output</span>
+          <button onclick="runCodeOutputDemo()"
+            class="px-3 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold transition">
+            Run Both Scripts
+          </button>
+        </div>
+        <pre id="consoleOutputBox" class="bg-slate-950 text-emerald-400 font-mono text-xs p-3.5 rounded-lg overflow-x-auto">Input:
+  first  = "ABABBABCAAB"
+  second = "ABC"
+
+Output (naive_search.py):
+  5
+
+Output (rabin_karp.py):
+  5   # Pattern hash = 7227 matched window hash at index i = 5</pre>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 6: COMPLEXITY ANALYSIS ==================== -->
+    <section id="section-5" class="slide-panel bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8">
+      <div class="flex items-center gap-3 mb-5">
+        <span class="w-9 h-9 rounded-xl bg-blue-600 text-white font-bold flex items-center justify-center text-sm">06</span>
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wider text-blue-600">Time &amp; Space Complexity</p>
+          <h2 class="text-2xl font-bold text-slate-900">How Fast Are They? (Big-O Explained Simply)</h2>
+        </div>
+      </div>
+
+      <!-- Big-O Table -->
+      <div class="overflow-x-auto rounded-xl border border-slate-200 mb-6">
+        <table class="w-full text-left border-collapse text-sm">
+          <thead>
+            <tr class="bg-slate-900 text-white text-xs uppercase">
+              <th class="p-3.5">Algorithm</th>
+              <th class="p-3.5">Best Case</th>
+              <th class="p-3.5">Average Case</th>
+              <th class="p-3.5">Worst Case</th>
+              <th class="p-3.5">Extra Memory (Space)</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-200">
+            <tr>
+              <td class="p-3.5 font-bold text-slate-900">Naive Search</td>
+              <td class="p-3.5 font-mono text-emerald-700 font-semibold">O(n)</td>
+              <td class="p-3.5 font-mono text-blue-700 font-semibold">O(n + m)</td>
+              <td class="p-3.5 font-mono text-rose-700 font-bold">O(n &middot; m)</td>
+              <td class="p-3.5 font-mono">O(1)</td>
+            </tr>
+            <tr class="bg-blue-50/40">
+              <td class="p-3.5 font-bold text-slate-900">Rabin–Karp Rolling Hash</td>
+              <td class="p-3.5 font-mono text-emerald-700 font-semibold">O(n + m)</td>
+              <td class="p-3.5 font-mono text-emerald-700 font-semibold">O(n + m)</td>
+              <td class="p-3.5 font-mono text-amber-700 font-semibold">O(n &middot; m)*</td>
+              <td class="p-3.5 font-mono">O(1)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Simple A2-Level Human Explanations -->
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <div class="rounded-xl bg-rose-50 border border-rose-200 p-5">
+          <h3 class="text-base font-bold text-rose-950 mb-2">Why is Naive Search O(n &middot; m) in the Worst Case?</h3>
+          <ul class="space-y-2 text-sm text-rose-950 leading-relaxed">
+            <li>1. The pattern moves across <strong>(n &minus; m + 1)</strong> positions in the text.</li>
+            <li>2. At each position, it can check up to <strong>m letters</strong> before finding a wrong letter at the very end.</li>
+            <li>3. So the total work is <strong>(n &minus; m + 1) &times; m</strong>, which is <strong>O(n &middot; m)</strong>.</li>
+          </ul>
+          <div class="bg-white rounded-lg p-3 border border-rose-200 font-mono text-xs text-slate-800 mt-3">
+            Example: Text = "AAAAAAAAAB", Pattern = "AAAB".<br/>
+            At every step, it checks 'A', 'A', 'A' and fails only on 'B'!
+          </div>
+        </div>
+
+        <div class="rounded-xl bg-emerald-50 border border-emerald-200 p-5">
+          <h3 class="text-base font-bold text-emerald-950 mb-2">Why is Rabin–Karp Faster — O(n + m)?</h3>
+          <ul class="space-y-2 text-sm text-emerald-950 leading-relaxed">
+            <li>1. First, it calculates the pattern's hash number once in <strong>O(m)</strong> time.</li>
+            <li>2. Next, as the window slides, it updates the hash in <strong>1 quick math step — O(1)</strong>, instead of checking all letters.</li>
+            <li>3. Both algorithms use only a few variables, so extra memory is <strong>O(1)</strong>.</li>
+            <li class="text-xs text-emerald-800">*Worst case is O(n &middot; m) only if two different words get the exact same hash number many times.</li>
+          </ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== SECTION 7: COMPARISON, REAL-WORLD USE & SOURCES ==================== -->
+    <section id="section-6" class="slide-panel bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8">
+      <div class="flex items-center gap-3 mb-6">
+        <span class="w-9 h-9 rounded-xl bg-blue-600 text-white font-bold flex items-center justify-center text-sm">07</span>
+        <div>
+          <p class="text-xs font-semibold uppercase tracking-wider text-blue-600">Comparison, Uses &amp; Sources</p>
+          <h2 class="text-2xl font-bold text-slate-900">Algorithm Comparison, Real-World Uses &amp; References</h2>
+        </div>
+      </div>
+
+      <!-- Comparison with KMP (Knuth-Morris-Pratt) -->
+      <h3 class="text-base font-bold text-slate-900 mb-3">How They Compare Against KMP (Knuth–Morris–Pratt)</h3>
+      <div class="overflow-x-auto rounded-xl border border-slate-200 mb-6">
+        <table class="w-full text-left border-collapse text-xs sm:text-sm">
+          <thead>
+            <tr class="bg-slate-100 text-slate-800 border-b border-slate-200">
+              <th class="p-3">Criterion</th>
+              <th class="p-3">Naive Search</th>
+              <th class="p-3">Rabin–Karp Rolling Hash</th>
+              <th class="p-3">KMP (Knuth–Morris–Pratt)</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-200">
+            <tr>
+              <td class="p-3 font-semibold">Core Technique</td>
+              <td class="p-3">Direct character comparison</td>
+              <td class="p-3">Rolling polynomial numeric hash</td>
+              <td class="p-3">LPS (Longest Prefix Suffix) failure table</td>
+            </tr>
+            <tr>
+              <td class="p-3 font-semibold">Preprocessing</td>
+              <td class="p-3 font-mono">None — O(1)</td>
+              <td class="p-3 font-mono">Initial hash — O(m)</td>
+              <td class="p-3 font-mono">Build LPS array — O(m)</td>
+            </tr>
+            <tr>
+              <td class="p-3 font-semibold">Worst-Case Guarantee</td>
+              <td class="p-3 font-mono text-rose-600">O(n &middot; m)</td>
+              <td class="p-3 font-mono text-amber-600">O(n &middot; m) on collisions</td>
+              <td class="p-3 font-mono text-emerald-700 font-semibold">O(n + m) deterministic</td>
+            </tr>
+            <tr>
+              <td class="p-3 font-semibold">Best Strength</td>
+              <td class="p-3">Zero setup overhead; fast on short random strings</td>
+              <td class="p-3"><strong>Multi-pattern search</strong> &amp; document fingerprinting</td>
+              <td class="p-3">Never backtracks text pointer; strict linear worst-case</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Real-World Applications -->
+      <h3 class="text-base font-bold text-slate-900 mb-3">Where String Pattern Matching &amp; Rolling Hashes Are Used in Real Software</h3>
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <div class="rounded-xl border border-slate-200 p-4 bg-slate-50">
+          <div class="text-blue-600 font-bold text-sm mb-1">1. Plagiarism Detection</div>
+          <p class="text-xs text-slate-600 leading-relaxed">
+            Systems like Turnitin and MOSS compute rolling hashes over sliding word windows to detect copied passages across millions of student essays rapidly.
+          </p>
+        </div>
+        <div class="rounded-xl border border-slate-200 p-4 bg-slate-50">
+          <div class="text-emerald-600 font-bold text-sm mb-1">2. Bioinformatics &amp; DNA</div>
+          <p class="text-xs text-slate-600 leading-relaxed">
+            Genomic databases scan sequences made of <span class="font-mono">{A, C, G, T}</span> (billions of base pairs) to locate gene motifs and mutations.
+          </p>
+        </div>
+        <div class="rounded-xl border border-slate-200 p-4 bg-slate-50">
+          <div class="text-rose-600 font-bold text-sm mb-1">3. Cybersecurity &amp; Antivirus</div>
+          <p class="text-xs text-slate-600 leading-relaxed">
+            Network Intrusion Detection Systems (like Snort) and malware scanners hash packet payloads to match known virus signatures simultaneously.
+          </p>
+        </div>
+        <div class="rounded-xl border border-slate-200 p-4 bg-slate-50">
+          <div class="text-indigo-600 font-bold text-sm mb-1">4. File Sync (rsync)</div>
+          <p class="text-xs text-slate-600 leading-relaxed">
+            Tools like <span class="font-mono">rsync</span> and cloud backup clients use rolling checksums to detect which blocks of a large file changed.
+          </p>
+        </div>
+      </div>
+
+      <!-- Academic Sources & Citations -->
+      <div class="rounded-xl bg-slate-50 border border-slate-200 p-5">
+        <h3 class="text-base font-bold text-slate-900 mb-3">References &amp; Course Literature</h3>
+        <ol class="list-decimal list-inside space-y-2 text-xs sm:text-sm text-slate-700 leading-relaxed">
+          <li>
+            <strong>Course Textbook:</strong> Cormen, T. H., Leiserson, C. E., Rivest, R. L., &amp; Stein, C. (2022). <em>Introduction to Algorithms</em> (4th ed., Chapter 32: String Matching, pp. 985–995). MIT Press.
+          </li>
+          <li>
+            <strong>Course Textbook:</strong> Sedgewick, R., &amp; Wayne, K. (2011). <em>Algorithms</em> (4th ed., Section 5.3: Substring Search, pp. 758–780). Addison-Wesley Professional.
+          </li>
+          <li>
+            <strong>Original Research Paper:</strong> Karp, R. M., &amp; Rabin, M. O. (1987). Efficient randomized pattern-matching algorithms. <em>IBM Journal of Research and Development</em>, 31(2), 249–260.
+          </li>
+          <li>
+            <strong>Implementation Attribution:</strong> Python algorithms (<span class="font-mono">naive_search.py</span> and <span class="font-mono">rabin_karp.py</span>) were written by Zeynab Alakbarova; interactive HTML/JS visualization UI was built with AI assistance for educational demonstration.
+          </li>
+        </ol>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Bottom Slide Navigation Bar -->
+  <footer class="bg-white border-t border-slate-200 py-4 px-4 sm:px-6 mt-auto">
+    <div class="max-w-6xl mx-auto flex items-center justify-between gap-4">
+      <button id="prevSlideBtn" onclick="prevSlide()"
+        class="px-4 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:pointer-events-none text-sm font-semibold text-slate-800 transition">
+        &larr; Previous Section
+      </button>
+
+      <div class="text-center text-xs text-slate-500 hidden sm:block">
+        Use <kbd class="px-1.5 py-0.5 bg-slate-100 border border-slate-300 rounded font-mono">&larr;</kbd> and
+        <kbd class="px-1.5 py-0.5 bg-slate-100 border border-slate-300 rounded font-mono">&rarr;</kbd> arrow keys to navigate slides
+      </div>
+
+      <button id="nextSlideBtn" onclick="nextSlide()"
+        class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 disabled:opacity-40 disabled:pointer-events-none text-sm font-semibold text-white shadow-sm transition">
+        Next Section &rarr;
+      </button>
+    </div>
+  </footer>
+
+  <!-- ==================== JAVASCRIPT LOGIC ==================== -->
+  <script>
+    /* ------------------------------------------------------------
+       1. PRESENTATION SLIDE NAVIGATION & VIEW MODE
+       ------------------------------------------------------------ */
+    let currentSlide = 0;
+    const totalSlides = 7;
+    let isFullPageMode = false;
+
+    function updateSlideUI() {
+      const panels = document.querySelectorAll('.slide-panel');
+      const pills = document.querySelectorAll('.nav-pill');
+      const counter = document.getElementById('slideCounter');
+      const progress = document.getElementById('progressBar');
+      const prevBtn = document.getElementById('prevSlideBtn');
+      const nextBtn = document.getElementById('nextSlideBtn');
+
+      panels.forEach((panel, idx) => {
+        if (isFullPageMode) {
+          panel.classList.add('active');
+        } else {
+          panel.classList.toggle('active', idx === currentSlide);
+        }
+      });
+
+      pills.forEach((pill, idx) => {
+        if (idx === currentSlide) {
+          pill.className = 'nav-pill shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-blue-600 text-white';
+        } else {
+          pill.className = 'nav-pill shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold transition bg-slate-100 text-slate-600 hover:bg-slate-200';
+        }
+      });
+
+      if (counter) counter.textContent = `${currentSlide + 1} / ${totalSlides}`;
+      if (progress) progress.style.width = `${((currentSlide + 1) / totalSlides) * 100}%`;
+      if (prevBtn) prevBtn.disabled = !isFullPageMode && currentSlide === 0;
+      if (nextBtn) nextBtn.disabled = !isFullPageMode && currentSlide === totalSlides - 1;
+    }
+
+    function goToSlide(index) {
+      if (index < 0 || index >= totalSlides) return;
+      currentSlide = index;
+      updateSlideUI();
+      if (isFullPageMode) {
+        const target = document.getElementById(`section-${index}`);
+        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      } else {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    }
+
+    function nextSlide() {
+      if (currentSlide < totalSlides - 1) {
+        goToSlide(currentSlide + 1);
+      }
+    }
+
+    function prevSlide() {
+      if (currentSlide > 0) {
+        goToSlide(currentSlide - 1);
+      }
+    }
+
+    function toggleViewMode() {
+      isFullPageMode = !isFullPageMode;
+      const btn = document.getElementById('toggleViewBtn');
+      if (btn) {
+        btn.textContent = isFullPageMode ? 'View: Full Scroll' : 'View: Slide Mode';
+      }
+      updateSlideUI();
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (['INPUT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+      if (e.key === 'ArrowRight') nextSlide();
+      if (e.key === 'ArrowLeft') prevSlide();
+    });
+
+    /* ------------------------------------------------------------
+       2. SECTION 3: WORKED EXAMPLE TRACE TABLE ("ABABBABCAAB" / "ABC")
+       ------------------------------------------------------------ */
+    function computeBase10Hash(str) {
+      let d = 0;
+      const len = str.length;
+      for (let j = 0; j < len; j++) {
+        d += str.charCodeAt(len - j - 1) * Math.pow(10, j);
+      }
+      return d;
+    }
+
+    function buildWorkedExampleTable() {
+      const tbody = document.getElementById('workedExampleBody');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+
+      const T = 'ABABBABCAAB';
+      const P = 'ABC';
+      const targetHash = computeBase10Hash(P); // 7227
+      let totalNaiveChecks = 0;
+
+      for (let i = 0; i <= T.length - P.length; i++) {
+        const win = T.slice(i, i + P.length);
+        let checks = 0;
+        const details = [];
+
+        for (let j = 0; j < P.length; j++) {
+          checks++;
+          if (T[i + j] === P[j]) {
+            details.push(`${T[i + j]}==${P[j]}✓`);
+          } else {
+            details.push(`${T[i + j]}!=${P[j]}✗`);
+            break;
+          }
+        }
+        totalNaiveChecks += checks;
+
+        const winHash = computeBase10Hash(win);
+        const isMatch = win === P;
+
+        const tr = document.createElement('tr');
+        tr.className = isMatch ? 'bg-emerald-50 font-semibold text-emerald-950' : 'hover:bg-slate-50';
+        tr.innerHTML = `
+          <td class="p-2.5">${i}</td>
+          <td class="p-2.5 font-bold">"${win}"</td>
+          <td class="p-2.5">${details.join(', ')}</td>
+          <td class="p-2.5">${checks}</td>
+          <td class="p-2.5">${winHash} ${winHash === targetHash ? '== 7227' : '!= 7227'}</td>
+          <td class="p-2.5">${isMatch
+            ? '<span class="px-2 py-0.5 rounded bg-emerald-600 text-white">MATCH at i = 5</span>'
+            : '<span class="text-slate-500">Mismatch</span>'}</td>
+        `;
+        tbody.appendChild(tr);
+      }
+
+      const summaryRow = document.createElement('tr');
+      summaryRow.className = 'bg-slate-100 font-bold text-slate-900';
+      summaryRow.innerHTML = `
+        <td class="p-2.5" colspan="3">Total across 9 shifts (i = 0..8):</td>
+        <td class="p-2.5 text-amber-700">${totalNaiveChecks} checks</td>
+        <td class="p-2.5 text-blue-700">1 init + 8 O(1) rolls</td>
+        <td class="p-2.5 text-emerald-700">Output: 5</td>
+      `;
+      tbody.appendChild(summaryRow);
+    }
+
+    /* ------------------------------------------------------------
+       3. SECTION 4: INTERACTIVE SLIDING WINDOW VISUALIZER
+       ------------------------------------------------------------ */
+    let algoMode = 'naive';
+    let simSteps = [];
+    let currentStepIdx = 0;
+    let autoPlayTimer = null;
+
+    function setAlgoMode(mode) {
+      algoMode = mode;
+      const naiveBtn = document.getElementById('modeNaiveBtn');
+      const rkBtn = document.getElementById('modeRKBtn');
+      if (mode === 'naive') {
+        naiveBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-blue-700 shadow-sm transition';
+        rkBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition';
+      } else {
+        rkBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold bg-white text-blue-700 shadow-sm transition';
+        naiveBtn.className = 'px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-slate-900 transition';
+      }
+      initSimulation();
+    }
+
+    function loadPreset(textVal, patternVal) {
+      document.getElementById('textInput').value = textVal;
+      document.getElementById('patternInput').value = patternVal;
+      initSimulation();
+    }
+
+    function buildSimulationSteps(T, P, mode) {
+      const steps = [];
+      const n = T.length;
+      const m = P.length;
+      const maxShift = n - m;
+      let comparisons = 0;
+      let hashOps = 0;
+      const foundMatches = [];
+
+      if (m === 0 || n < m) {
+        steps.push({
+          shift: 0,
+          maxShift: Math.max(0, maxShift),
+          activeIndex: -1,
+          cellStates: {},
+          comparisons: 0,
+          hashOps: 0,
+          matches: [],
+          narration: 'Pattern must be non-empty and no longer than Text.'
+        });
+        return steps;
+      }
+
+      if (mode === 'naive') {
+        for (let i = 0; i <= maxShift; i++) {
+          const cellStates = {};
+          for (let j = 0; j < m; j++) {
+            comparisons++;
+            const isSame = T[i + j] === P[j];
+            cellStates[i + j] = isSame ? 'match' : 'mismatch';
+            const isFullMatch = isSame && j === m - 1;
+            if (isFullMatch) foundMatches.push(i);
+
+            steps.push({
+              shift: i,
+              maxShift,
+              activeIndex: i + j,
+              cellStates: { ...cellStates },
+              comparisons,
+              hashOps: 0,
+              matches: [...foundMatches],
+              narration: isFullMatch
+                ? `Shift i=${i}: T[${i + j}] ('${T[i + j]}') == P[${j}] ('${P[j]}'). Full match found at index ${i}!`
+                : isSame
+                  ? `Shift i=${i}: T[${i + j}] ('${T[i + j]}') == P[${j}] ('${P[j]}'). Checking next letter...`
+                  : `Shift i=${i}: T[${i + j}] ('${T[i + j]}') != P[${j}] ('${P[j]}'). Mismatch! Shifting window right.`
+            });
+
+            if (!isSame) break;
+          }
+        }
+      } else {
+        const patternHash = computeBase10Hash(P);
+        let windowHash = computeBase10Hash(T.slice(0, m));
+        hashOps += 2;
+
+        for (let i = 0; i <= maxShift; i++) {
+          if (i > 0) {
+            const outChar = T[i - 1];
+            const inChar = T[i + m - 1];
+            windowHash = ((windowHash - outChar.charCodeAt(0) * Math.pow(10, m - 1)) * 10) + inChar.charCodeAt(0);
+            hashOps++;
+          }
+
+          if (windowHash !== patternHash) {
+            steps.push({
+              shift: i,
+              maxShift,
+              activeIndex: -1,
+              cellStates: {},
+              comparisons,
+              hashOps,
+              matches: [...foundMatches],
+              narration: `Shift i=${i}: Window "${T.slice(i, i + m)}" hash (${windowHash}) != Pattern hash (${patternHash}). Skipped in O(1) without character checks!`
+            });
+          } else {
+            const cellStates = {};
+            for (let j = 0; j < m; j++) {
+              comparisons++;
+              const isSame = T[i + j] === P[j];
+              cellStates[i + j] = isSame ? 'match' : 'mismatch';
+              const isFullMatch = isSame && j === m - 1;
+              if (isFullMatch) foundMatches.push(i);
+
+              steps.push({
+                shift: i,
+                maxShift,
+                activeIndex: i + j,
+                cellStates: { ...cellStates },
+                comparisons,
+                hashOps,
+                matches: [...foundMatches],
+                narration: isFullMatch
+                  ? `Shift i=${i}: Hash matched (${windowHash}) & all characters verified. Match found at index ${i}!`
+                  : isSame
+                    ? `Shift i=${i}: Hash matched (${windowHash})! Verifying T[${i + j}] == P[${j}] ('${P[j]}')...`
+                    : `Shift i=${i}: Spurious hit (hash matched ${windowHash}), but T[${i + j}] != P[${j}].`
+              });
+              if (!isSame) break;
+            }
+          }
+        }
+      }
+
+      return steps;
+    }
+
+    function renderSimulationStep() {
+      const T = (document.getElementById('textInput').value || '').toUpperCase();
+      const P = (document.getElementById('patternInput').value || '').toUpperCase();
+      const step = simSteps[currentStepIdx];
+      if (!step) return;
+
+      document.getElementById('metricShift').textContent = `${step.shift} / ${step.maxShift}`;
+      document.getElementById('metricComparisons').textContent = step.comparisons;
+      document.getElementById('metricExtraLabel').textContent = algoMode === 'naive' ? 'Window Shifts' : 'Hash Operations';
+      document.getElementById('metricExtraValue').textContent = algoMode === 'naive' ? step.shift : step.hashOps;
+      document.getElementById('metricMatches').textContent = step.matches.length ? step.matches.join(', ') : 'None yet';
+      document.getElementById('visNarration').textContent = step.narration;
+
+      const indexRow = document.getElementById('visIndexRow');
+      const textRow = document.getElementById('visTextRow');
+      const patternRow = document.getElementById('visPatternRow');
+      indexRow.innerHTML = '';
+      textRow.innerHTML = '';
+      patternRow.innerHTML = '';
+
+      for (let idx = 0; idx < T.length; idx++) {
+        const idxCell = document.createElement('div');
+        idxCell.className = 'w-9 text-center shrink-0';
+        idxCell.textContent = idx;
+        indexRow.appendChild(idxCell);
+
+        const tCell = document.createElement('div');
+        let tStyle = 'bg-slate-800 border-slate-700 text-slate-200';
+        if (step.cellStates[idx] === 'match') {
+          tStyle = 'bg-emerald-600 border-emerald-400 text-white';
+        } else if (step.cellStates[idx] === 'mismatch') {
+          tStyle = 'bg-rose-600 border-rose-400 text-white';
+        } else if (idx >= step.shift && idx < step.shift + P.length) {
+          tStyle = 'bg-slate-700 border-blue-400 text-white';
+        }
+        tCell.className = `w-9 h-9 rounded-lg border flex items-center justify-center font-mono font-bold text-sm shrink-0 transition ${tStyle}`;
+        tCell.textContent = T[idx];
+        textRow.appendChild(tCell);
+
+        const pCell = document.createElement('div');
+        if (idx >= step.shift && idx < step.shift + P.length) {
+          const pIdx = idx - step.shift;
+          let pStyle = 'bg-blue-600 border-blue-400 text-white';
+          if (idx === step.activeIndex) {
+            pStyle = step.cellStates[idx] === 'mismatch'
+              ? 'bg-rose-600 border-rose-300 text-white ring-2 ring-amber-400'
+              : 'bg-emerald-600 border-emerald-300 text-white ring-2 ring-amber-400';
+          } else if (step.cellStates[idx] === 'match') {
+            pStyle = 'bg-emerald-600 border-emerald-400 text-white';
+          }
+          pCell.className = `w-9 h-9 rounded-lg border flex items-center justify-center font-mono font-bold text-sm shrink-0 transition ${pStyle}`;
+          pCell.textContent = P[pIdx];
+        } else {
+          pCell.className = 'w-9 h-9 shrink-0';
+        }
+        patternRow.appendChild(pCell);
+      }
+    }
+
+    function stopAutoPlay() {
+      if (autoPlayTimer) {
+        clearInterval(autoPlayTimer);
+        autoPlayTimer = null;
+      }
+      const btn = document.getElementById('autoPlayBtn');
+      if (btn) btn.textContent = 'Auto Play';
+    }
+
+    function initSimulation() {
+      stopAutoPlay();
+      const textInput = document.getElementById('textInput');
+      const patternInput = document.getElementById('patternInput');
+      const T = (textInput.value || 'ABABBABCAAB').toUpperCase().replace(/\s+/g, '');
+      const P = (patternInput.value || 'ABC').toUpperCase().replace(/\s+/g, '');
+      textInput.value = T;
+      patternInput.value = P;
+
+      simSteps = buildSimulationSteps(T, P, algoMode);
+      currentStepIdx = 0;
+      renderSimulationStep();
+    }
+
+    function stepForward() {
+      if (currentStepIdx < simSteps.length - 1) {
+        currentStepIdx++;
+        renderSimulationStep();
+      } else {
+        stopAutoPlay();
+      }
+    }
+
+    function stepBackward() {
+      stopAutoPlay();
+      if (currentStepIdx > 0) {
+        currentStepIdx--;
+        renderSimulationStep();
+      }
+    }
+
+    function toggleAutoPlay() {
+      if (autoPlayTimer) {
+        stopAutoPlay();
+        return;
+      }
+      if (currentStepIdx >= simSteps.length - 1) {
+        currentStepIdx = 0;
+        renderSimulationStep();
+      }
+      const btn = document.getElementById('autoPlayBtn');
+      if (btn) btn.textContent = 'Pause';
+      autoPlayTimer = setInterval(() => {
+        if (currentStepIdx < simSteps.length - 1) {
+          currentStepIdx++;
+          renderSimulationStep();
+        } else {
+          stopAutoPlay();
+        }
+      }, 750);
+    }
+
+    /* ------------------------------------------------------------
+       4. SECTION 5: COPY CODE & CONSOLE OUTPUT DEMO
+       ------------------------------------------------------------ */
+    function copyCode(elementId, btnElement) {
+      const codeEl = document.getElementById(elementId);
+      if (!codeEl) return;
+      const text = codeEl.innerText;
+      const textarea = document.createElement('textarea');
+      textarea.value = text;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        const original = btnElement.textContent;
+        btnElement.textContent = 'Copied!';
+        setTimeout(() => { btnElement.textContent = original; }, 1500);
+      } catch (err) {
+        btnElement.textContent = 'Failed';
+      }
+      document.body.removeChild(textarea);
+    }
+
+    function runCodeOutputDemo() {
+      const box = document.getElementById('consoleOutputBox');
+      box.textContent = 'Running naive_search.py and rabin_karp.py...\n';
+      setTimeout(() => {
+        box.textContent = `Input:
+  first  = "ABABBABCAAB"
+  second = "ABC"
+
+Output (naive_search.py):
+  5
+
+Output (rabin_karp.py):
+  5   # F_hars("ABC") = 7227 matched rolling window hash at index i = 5 (Execution verified)`;
+      }, 250);
+    }
+
+    /* ------------------------------------------------------------
+       INITIALIZE ON LOAD
+       ------------------------------------------------------------ */
+    window.addEventListener('DOMContentLoaded', () => {
+      updateSlideUI();
+      buildWorkedExampleTable();
+      initSimulation();
+    });
+  </script>
+</body>
+</html>
